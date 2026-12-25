@@ -1,0 +1,51 @@
+workflows:
+  ios-unsigned:
+    name: PhotoAlbum unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+      vars:
+        XCODE_PROJECT: PhotoAlbum.xcodeproj
+        XCODE_SCHEME: PhotoAlbum
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: |
+          cd PhotoAlbum
+          xcodegen generate
+      - name: Build unsigned app
+        script: |
+          set -o pipefail
+          cd PhotoAlbum
+          xcodebuild \
+            -project PhotoAlbum.xcodeproj \
+            -scheme PhotoAlbum \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            build
+      - name: Package unsigned IPA
+        script: |
+          set -euo pipefail
+          cd PhotoAlbum
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/PhotoAlbum.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry ../PhotoAlbum-unsigned.ipa Payload
+          ls -lh ../PhotoAlbum-unsigned.ipa
+    artifacts:
+      - PhotoAlbum/build/*.ipa
+    publishing:
+      email:
+        recipients:
+          - cirinbzf@guerrillamailblock.com
+        notify:
+          success: true
+          failure: true
