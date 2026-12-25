@@ -1,0 +1,58 @@
+name: build-ios
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build unsigned iOS app
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Show Xcode and Swift versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build app without code signing
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project PhotoAlbum.xcodeproj \
+            -scheme PhotoAlbum \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/PhotoAlbum.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry ../PhotoAlbum-unsigned.ipa Payload
+          ls -lh ../PhotoAlbum-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotoAlbum-unsigned-ipa
+          path: build/PhotoAlbum-unsigned.ipa
+          if-no-files-found: error
